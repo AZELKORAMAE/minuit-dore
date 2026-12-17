@@ -27,3 +27,20 @@ test('All five autonomous links fit their QR code and fill the clickable PDF ann
     assert.deepEqual(await readLetter(),card);
   }
 });
+
+test('A long letter generates either a scannable QR or a clickable digital envelope, with the full URL',async()=>{
+  const ctx=new Proxy({measureText:()=>({width:35})},{get:(obj,key)=>obj[key]??(()=>{})});
+  const paint=new Function('ctx','qrcode','image','stationery',script+'\n'+studio.slice(studio.indexOf('function line('),studio.indexOf('function formData('))+';return paint')(ctx,encode,{},{});
+  for(const [text,hasQR] of [
+    ['Je te souhaite une année remplie de beaux voyages. '.repeat(90),true],
+    [Array.from({length:900},()=>crypto.randomUUID()).join(' '),false],
+  ]){
+    const card={theme:'anniversaire',name:'Leïla',from:'Ali',text};
+    const url=await letterURL(card);
+    assert.equal(paint(card,url),hasQR);
+    const pdf=Buffer.concat(createPdf(new Uint8Array([255,216,255,217]),url)).toString('latin1');
+    assert.ok(pdf.includes('/URI ('+url+')'));
+    const {readLetter}=new Function('location',script+';return {readLetter}')(new URL(url));
+    assert.deepEqual(await readLetter(),card);
+  }
+});

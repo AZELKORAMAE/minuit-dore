@@ -75,13 +75,26 @@ function paint(data,url){
   ctx.strokeRect(33,33,1634,1034);
   ctx.textBaseline='middle';
   ctx.textAlign='center';
-  const x=original?495:545;
+  // Reserve a larger print area for dense codes. At 200 dpi each 5px module
+  // on this 1700px canvas occupies about two printer dots.
+  let qr;
+  if (url && url.length<=2953) {
+    qr=qrcode(0,url.length>1280?'L':'M');
+    qr.addData(url,'Byte');
+    qr.make();
+  }
+  const count=qr?.getModuleCount() ?? 0;
+  const cell=Math.max(5,Math.floor(638/(count+8)));
+  const side=qr ? Math.max(646,(count+8)*cell+8) : 646;
+  const left=side===646 ? 957 : 1620-side;
+  const x=side===646 ? (original?495:545) : (left+47)/2;
+  const space=left-126;
   const y=({diplome:-60,naissance:-48})[data.theme] ?? 0;
   const name=data.name || (original?theme.fallback:theme.example);
-  line(occasion(data).toUpperCase(),x,226+y,'Jost',43,theme.accent,original?720:670,original?9:6);
-  line(theme.intro,x,405+y,'Vibes',149,theme.paper,700);
+  line(occasion(data).toUpperCase(),x,226+y,'Jost',43,theme.accent,Math.min(space,original?720:670),original?9:6);
+  line(theme.intro,x,405+y,'Vibes',149,theme.paper,Math.min(space,700));
   const width=data.theme==='naissance'?660:original?799:718;
-  line(name,x,586+y,'Vibes',168,theme.paper,width);
+  line(name,x,586+y,'Vibes',168,theme.paper,Math.min(space,width));
   // Gold heart and two fine rules below the recipient's name.
   ctx.save();
   ctx.translate(x,original?746:740+y);
@@ -95,8 +108,9 @@ function paint(data,url){
   ctx.stroke();
   ctx.restore();
 
-  if (!url) {
-    // The preview has no QR until the user generates a real, saved letter.
+  // A single version-40 QR at level L holds at most 2,953 ASCII bytes.
+  // Keep the complete, clickable letter on a digital card when it won't fit.
+  if (!qr) {
     ctx.save();
     ctx.translate(930,342);
     ctx.scale(680/1200,680/1200);
@@ -113,27 +127,21 @@ function paint(data,url){
     ctx.drawImage(stationery.lid,0,0);
     ctx.drawImage(stationery.seal,450,259,300,300);
     ctx.restore();
-    return;
+    if (url) line('Ouvrir la lettre',1270,826,'Jost',44,theme.paper,620,2);
+    return false;
   }
-  // For unusually long self-contained links, prioritise a readable module size.
-  if(url.length>2953)throw Error('QR density');
-  const qr=qrcode(0,url.length>1280?'L':'M');
-  qr.addData(url,'Byte');
-  qr.make();
-  const count=qr.getModuleCount();
-  const cell=Math.floor(638/(count+8));
-  if(cell<3)throw Error('QR density');
-  const start=1280-Math.floor(count*cell/2);
+  const start=Math.round(left+(side-count*cell)/2);
   const top=550-Math.floor(count*cell/2);
   ctx.fillStyle='white';
   ctx.beginPath();
-  ctx.roundRect(957,227,646,646,29);
+  ctx.roundRect(left,550-side/2,side,side,29);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle='#06122b';
   for(let y=0;y<count;y++)for(let x=0;x<count;x++){
     if(qr.isDark(y,x))ctx.fillRect(start+x*cell,top+y*cell,cell,cell);
   }
+  return true;
 }
 function formData(){
   const card={theme:active};
@@ -154,10 +162,13 @@ function update(){
   const data=formData();
   $('#name').setCustomValidity(data.name?'':'Indiquez au moins un prénom ou un nom.');
   $('#text').setCustomValidity(data.text?'':'Écrivez votre message.');
-  $('#count').value=$('#text').value.length+' / 650';
+  const count=data.text.match(/\S+/gu)?.length ?? 0;
+  $('#count').value=count.toLocaleString('fr-FR')+(count>1?' mots':' mot');
   if(!ready)return;
   paint({...data,year:/^20\d\d$/.test(data.year)?data.year:YEAR});
-  statusLine.textContent='Le QR code apparaîtra à la génération du PDF.';
+  statusLine.textContent=STORE_LETTERS || data.text.length<1200
+    ? 'Le QR code apparaîtra à la génération du PDF.'
+    : 'La lettre sera conservée en entier. Si le lien dépasse la capacité du QR code, le PDF restera cliquable.';
 }
 
 function restoreText(){
@@ -218,7 +229,7 @@ form.onsubmit=async event=>{
   generate.textContent='Génération en cours…';
   try{
     const url=await letterURL(data);
-    paint(data,url);
+    const hasQr=paint(data,url);
     const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.97));
     const bytes=await jpeg.arrayBuffer();
     const fileName=data.name.replace(/[^\p{L}\p{M}\d]+/gu,'-');
@@ -228,12 +239,14 @@ form.onsubmit=async event=>{
     see.href=url;
     copy.hidden=download.hidden=see.hidden=false;
     generate.textContent='Générer un autre PDF';
-    statusLine.textContent='Votre carte est prête. Vérifiez la lettre avant d’imprimer.';
+    statusLine.textContent=hasQr
+      ? 'Votre carte est prête. Vérifiez la lettre et le QR code avant d’imprimer.'
+      : 'PDF numérique sans QR code. Touchez l’enveloppe pour lire la lettre complète. Pour imprimer avec un QR code, activez Vercel Blob.';
   }catch(error){
     resetResult();
     paint(data);
-    statusLine.textContent=error.message==='QR density'
-      ? 'Le texte est trop long pour ce QR code. Raccourcissez le message ou activez les liens courts avec Vercel Blob.'
+    statusLine.textContent=error.message==='Payload too large'
+      ? 'Le fichier dépasse la capacité de transfert de Vercel. Votre texte reste dans le formulaire.'
       : 'La carte n’a pas pu être créée. Vérifiez votre connexion et réessayez.';
   }finally{
     busy=false;

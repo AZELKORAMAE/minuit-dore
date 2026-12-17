@@ -75,7 +75,7 @@ test('Two submissions create separate immutable links that work on another devic
   const studio=api('/admin/');
   const first=await studio.letterURL(card);
   const second=await studio.letterURL(card);
-  const updated={...card,from:'Samir',name:'Nour',text:'أ'.repeat(650)};
+  const updated={...card,from:'Samir',name:'Nour',text:'أهلاً بك في هذا اليوم الجميل. '.repeat(240)};
   const third=await studio.letterURL(updated);
   assert.equal(files.size,3);
   assert.notEqual(new URL(first).pathname,new URL(second).pathname);
@@ -106,7 +106,7 @@ test('Only expected uploads are accepted. No listing or updates',async()=>{
   const {send,files}=setup();
   const create=(body,headers={})=>send('/api/lettres',{method:'POST',body,headers:{'Content-Type':'application/octet-stream',...headers}});
   assert.equal((await create(new Uint8Array(1))).status,400);
-  assert.equal((await create(new Uint8Array(5001))).status,413);
+  assert.equal((await create(new Uint8Array(4_500_001))).status,413);
   assert.equal((await create(new Uint8Array(150),{'Sec-Fetch-Site':'cross-site'})).status,403);
   assert.equal((await create('text',{'Content-Type':'text/plain'})).status,415);
   assert.equal((await send('/api/lettres')).status,405);
@@ -141,7 +141,7 @@ test('All five themes round-trip, with custom sign-offs and appropriate addresse
     assert.equal(themeOf(letter),t);
     assert.equal(heading(letter),(['mariage','naissance'].includes(theme)?'Pour vous, ':'Pour toi, ')+t.example);
     assert.equal(occasion(letter),theme==='nouvel-an'?'Nouvel An 2031':t.occasion);
-    assert.ok(t.text.length<=650);
+    assert.ok(t.text.trim());
     assert((await readFile('dist/assets/'+t.art+'.webp')).length>0);
     effects.add(t.effect);
   }
@@ -152,4 +152,36 @@ test('All five themes round-trip, with custom sign-offs and appropriate addresse
   assert.equal(heading(await api('/').readLetter()),'Pour toi, mon amour');
   await assert.rejects(api('/admin/').letterURL({...card,theme:'__proto__'}));
   await assert.rejects(api('/admin/').letterURL({...card,closing:'x'.repeat(61)}));
+});
+
+test('The message field accepts long texts and both link formats preserve Unicode and paragraphs',async()=>{
+  const html=await readFile('dist/admin/index.html','utf8');
+  assert.doesNotMatch(html.match(/<textarea[^>]+id="text"[^>]*>/)[0],/maxlength/i);
+  const {api}=setup();
+  const offline=()=>assert.fail('Unexpected network request');
+  for(const text of [
+    'Une phrase à partager avec toi. أحبك 💛\n\n'.repeat(225)+'Fin.',
+    Array.from({length:1400},(_,i)=>'souvenir-'+(Math.imul(i,211213)>>>0).toString(36)).join(' '),
+  ]) {
+    const input={...card,text};
+    assert.ok(text.split(/\s+/).length>650);
+    assert.ok(Buffer.byteLength(text)>5000);
+    const embedded=await client('/admin',offline,false).letterURL(input);
+    assert.deepEqual(await client(embedded,offline,false).readLetter(),input);
+    const short=await api('/admin').letterURL(input);
+    assert.ok(short.length<180);
+    assert.deepEqual(await api(short).readLetter(),input);
+    const old='/#pour=Le%C3%AFla&de=Mehdi&an=2028&';
+    assert.deepEqual(await api(old+'lettre='+encodeURIComponent(text)).readLetter(),input);
+    assert.deepEqual(await api(old+'z='+deflateSync(text).toString('base64url')).readLetter(),input);
+  }
+});
+
+test('Very long self-contained links do not overflow the base64 encoder',async()=>{
+  const chars=Array.from({length:4800},()=>crypto.randomUUID()).join(' ');
+  const input={...card,text:chars};
+  const offline=()=>assert.fail('No network access');
+  const url=await client('/admin',offline,false).letterURL(input);
+  assert.ok(url.length>7000);
+  assert.deepEqual(await client(url,offline,false).readLetter(),input);
 });

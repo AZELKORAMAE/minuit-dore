@@ -20,7 +20,9 @@ Site de cartes animées et générateur de PDF pour cinq occasions. Les images, 
 
 Le navigateur crée un identifiant et une clé AES-GCM par lettre. Le PDF cliquable et son QR code contiennent la même adresse. Toute personne qui possède le lien complet peut lire la lettre sans connexion. Le nom imprimé sur la carte est visible. Le formulaire est public et aucun annuaire de lettres n’est proposé.
 
-Par défaut, la lettre chiffrée et sa clé se trouvent après le `#` de l’adresse. Cette partie reste dans le navigateur lors de la requête HTTP. Il faut conserver et partager le lien en entier. Ce mode ne nécessite aucun stockage côté serveur et ne permet pas de révoquer une lettre individuelle. Pour les très longs textes, vérifier la lisibilité du QR code sur papier et raccourcir le message si nécessaire.
+Par défaut, la lettre chiffrée et sa clé se trouvent après le `#` de l’adresse. Cette partie reste dans le navigateur lors de la requête HTTP. Il faut conserver et partager le lien en entier. Ce mode ne nécessite aucun stockage côté serveur et ne permet pas de révoquer une lettre individuelle. Le champ du message ne fixe aucun nombre maximal de mots ou de caractères. Le générateur affiche simplement le nombre de mots.
+
+La taille du lien dépend du texte après compression. Quand il dépasse la capacité d’un QR code, le générateur produit une carte numérique cliquable avec une enveloppe et signale l’absence de QR code. Envoyer le fichier PDF ou copier le lien complet. Certains lecteurs de PDF et services de messagerie limitent la longueur des liens. Pour imprimer de longues lettres avec un QR code, activer les liens courts ci-dessous avant de générer la carte.
 
 ### Option pour des liens plus courts
 

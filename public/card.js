@@ -83,28 +83,33 @@ function validLetter(card) {
     && (card.theme === undefined || (typeof card.theme === 'string' && Object.hasOwn(THEMES,card.theme)))
     && (card.closing === undefined || (typeof card.closing === 'string' && card.closing.length <= 60))
     && ((card.theme ?? ORIGINAL) !== ORIGINAL || (typeof card.year === 'string' && /^20\d\d$/.test(card.year)))
-    && typeof card.text === 'string' && !!card.text.trim() && card.text.length <= 650;
+    && typeof card.text === 'string' && !!card.text.trim();
 }
 
 const STORE_LETTERS = false;
-const encode64 = bytes => btoa(String.fromCharCode(...bytes))
-  .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+// Work in blocks so long messages don't exceed the argument limit of fromCharCode.
+function encode64(bytes) {
+  let binary='';
+  for (let i=0; i<bytes.length; i+=16384) {
+    binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  }
+  return btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
 const decode64 = value => Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
 
+// Bound expansion of untrusted compressed fragments. Larger originals use raw mode.
+const inflateBudget = 16 * 1024 * 1024;
 async function inflateLetter(bytes) {
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
-  const output = new Uint8Array(5000);
-  let offset = 0;
-  while (true) {
-    const {value,done} = await reader.read();
-    if (done) return output.subarray(0,offset);
-    if (offset+value.length > output.length) {
-      await reader.cancel();
-      throw Error('Invalid letter');
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  let size=0;
+  const checked=stream.pipeThrough(new TransformStream({
+    transform(chunk,controller) {
+      size+=chunk.byteLength;
+      if (size>inflateBudget) throw Error('Invalid compressed data');
+      controller.enqueue(chunk);
     }
-    output.set(value,offset);
-    offset += value.length;
-  }
+  }));
+  return new Response(checked).arrayBuffer();
 }
 
 async function letterURL(card) {
@@ -118,7 +123,7 @@ async function letterURL(card) {
   if (!STORE_LETTERS) {
     // Independent of the hosting account. Bind the URL path to the ciphertext.
     slug = crypto.randomUUID().replaceAll('-','');
-    if (typeof CompressionStream !== 'undefined') {
+    if (plaintext.byteLength<=inflateBudget && typeof CompressionStream !== 'undefined') {
       const stream = new Blob([plaintext]).stream().pipeThrough(new CompressionStream('deflate'));
       const packed = new Uint8Array(await new Response(stream).arrayBuffer());
       if (packed.length < plaintext.length) {
@@ -136,6 +141,7 @@ async function letterURL(card) {
       method:'POST', headers:{'Content-Type':'application/octet-stream'},
       body, signal:AbortSignal.timeout(20000)
     });
+    if (response.status===413) throw Error('Payload too large');
     if (!response.ok) throw Error('Unable to save letter');
     slug = (await response.json()).slug;
     if (!/^[0-9a-f]{32}$/.test(slug)) throw Error('Invalid link');
@@ -150,7 +156,7 @@ async function letterURL(card) {
 async function readLetter() {
   if (!location.pathname.startsWith('/lettre/')) return readOriginalLetter();
   const slug = /^\/lettre\/([a-f0-9]{32})\/?$/.exec(location.pathname)?.[1];
-  const match = /^#([A-Za-z0-9_-]{43})(?:\.([zr])([A-Za-z0-9_-]{38,7000}))?$/.exec(location.hash);
+  const match = /^#([A-Za-z0-9_-]{43})(?:\.([zr])([A-Za-z0-9_-]{38,}))?$/.exec(location.hash);
   if (!slug || !match) throw Error('Incomplete link');
   const [,secret,mode,embedded] = match;
   const key = await crypto.subtle.importKey('raw',decode64(secret),'AES-GCM',false,['decrypt']);
@@ -176,25 +182,9 @@ async function readOriginalLetter() {
   const name = args.get('pour')?.trim().slice(0,36) || '';
   const from = args.get('de')?.trim().slice(0,36) || '';
   const year = /^20\d\d$/.test(args.get('an')) ? args.get('an') : YEAR;
-  let text = args.get('lettre')?.trim().slice(0,650) || LETTER;
+  let text = args.get('lettre')?.trim() || LETTER;
   if (args.has('z')) {
-    const raw = args.get('z');
-    if (raw.length>4000) throw Error('Invalid message');
-    const bytes = Uint8Array.from(atob(raw.replaceAll('-','+').replaceAll('_','/')), c=>c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    text = '';
-    while (true) {
-      const {done,value} = await reader.read();
-      if (done) break;
-      text += decoder.decode(value,{stream:true});
-      if (text.length>650) {
-        await reader.cancel();
-        throw Error('Invalid message');
-      }
-    }
-    text += decoder.decode();
+    text = new TextDecoder().decode(await inflateLetter(decode64(args.get('z'))));
     if (!text.trim()) throw Error('Empty message');
   }
   return {name,from,year,text};

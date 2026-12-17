@@ -88,16 +88,21 @@ async function setup(){
   $('#toast h2').textContent=original ? card.year : card.name;
   $('.last').textContent=original ? 'Je t’aime, '+(card.name||theme.fallback)+'.' : theme.last;
   sky.configure(theme.effect);
-  const words=card.text.split(/(\s+)/);
-  const writing=Math.min(4.4,Math.max(.75,words.length*.027));
+  // Group the reveal on long letters to keep the animation smooth on mobile.
+  const output=$('#words');
+  const words=card.text.match(/\S+\s*|\s+/gu) ?? [];
+  const group=Math.max(1,Math.ceil(words.length/240));
+  const writing=Math.min(4.4,Math.max(.75,words.length*.054));
   paper.style.setProperty('--finish',(writing+.26)+'s');
-  words.forEach((word,i)=>{
-    if(!word.trim())return $('#words').append(word);
+  if (group>1) output.style.textWrap='wrap';
+  const fragment=document.createDocumentFragment();
+  for (let i=0;i<words.length;i+=group) {
     const ink=document.createElement('span');
     ink.style.setProperty('--delay',(.16+i/words.length*writing)+'s');
-    ink.textContent=word;
-    $('#words').append(ink);
-  });
+    ink.textContent=words.slice(i,i+group).join('');
+    fragment.append(ink);
+  }
+  output.append(fragment);
   setHeading();
   window.addEventListener('resize',()=>{if(journey.dataset.state==='sealed')setHeading()});
   cover.removeAttribute('aria-busy');
