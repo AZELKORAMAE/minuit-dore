@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040923">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Minuit doré · Une lettre pour toi</title>
+  <link rel="icon" href="/assets/star.svg">
+  <link rel="preload" href="/assets/vibes.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/minuit.css">
+  <script defer src="/card.js"></script>
+  <script defer src="/sky.js"></script>
+  <script defer src="/opening.js"></script>
+  <script defer src="/letter.js"></script>
+</head>
+<body>
+  <div id="night" aria-hidden="true"></div>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <audio id="piano" src="/assets/minuit.mp3" loop preload="metadata"></audio>
+  <button id="sound" type="button" aria-label="Activer la musique" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5.5L20 3v11.5M9 9l11-2.5"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.1" transform="rotate(-18 6 18)"/><ellipse cx="17" cy="15.5" rx="3" ry="2.1" transform="rotate(-18 17 15.5)"/></g></svg>
+    <span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+  </button>
+
+  <main>
+    <div id="journey" data-state="sealed">
+    <section id="cover" class="scene" aria-busy="true">
+      <div class="subject">
+        <div class="occasion"><span></span></div>
+        <h1 dir="auto"></h1>
+      </div>
+      <div id="mail">
+        <div id="envelope" aria-hidden="true">
+          <div class="layer back"></div>
+          <div class="layer flap">
+            <div class="hinge">
+              <div class="outside"></div>
+              <div class="inside"></div>
+            </div>
+          </div>
+          <div class="layer pocket"></div>
+          <div class="seal"><span></span></div>
+          <div class="sparks"></div>
+        </div>
+        <button id="open" disabled>
+          <span class="gold">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.8" y="5" width="20.4" height="14.5" rx="2"/><path d="m2.7 6.5 8.5 6.7a1.35 1.35 0 0 0 1.6 0l8.5-6.7m-18.6 12 6.4-6.3m12.2 6.3-6.4-6.3"/></svg>
+            Ouvrir ma lettre
+          </span>
+        </button>
+      </div>
+      <p id="problem" role="alert" hidden>Impossible d’ouvrir cette lettre. Vérifie ta connexion et ouvre le lien complet de la carte, y compris la partie après le #.</p>
+    </section>
+    <section class="scene" id="reading" inert>
+      <article id="paper" tabindex="-1">
+        <div class="ornament" aria-hidden="true"><span class="crest"></span></div>
+        <h2 id="dear" dir="auto"></h2>
+        <p id="words" dir="auto"></p>
+        <div class="closing"><span id="signoff" dir="auto"></span><span id="signature" dir="auto"></span></div>
+        <button class="gold" id="wish">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c.5 6 2 8 8.5 9C13 13 11.5 15 11 21c-.8-6-2-8-8.5-9C9 11 10.2 9 11 3Zm8-2v6m3-3h-6m3 12v5m2.5-2.5h-5"/></svg>
+          <span></span>
+        </button>
+        <button id="replay">Revoir l’ouverture</button>
+        <div class="fold" aria-hidden="true"></div>
+      </article>
+    </section>
+    </div>
+    <section class="scene" id="finale" hidden>
+      <div tabindex="-1" id="toast">
+        <p class="congrats"></p>
+        <h2 dir="auto"></h2>
+        <div class="ornament" aria-hidden="true">✦</div>
+        <p class="last" dir="auto"></p>
+        <button id="again">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11a8 8 0 1 1 2 7M4 5v6h6"/></svg>Relire ma lettre
+        </button>
+      </div>
+    </section>
+  </main>
+  <noscript>Active JavaScript pour ouvrir la lettre.</noscript>
+</body>
+</html>
